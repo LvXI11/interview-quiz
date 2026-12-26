@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>八股自测器</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --card2:#273549; --line:#334155;
+    --txt:#e2e8f0; --dim:#94a3b8; --acc:#38bdf8; --ok:#4ade80; --hint:#facc15; --no:#f87171;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:var(--bg); color:var(--txt);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; font-size:16px; line-height:1.6;}
+  #app{max-width:680px; margin:0 auto; padding:0 14px 90px;}
+  header{position:sticky; top:0; background:var(--bg); padding:14px 0 8px; z-index:5;
+    display:flex; align-items:center; justify-content:space-between;}
+  h1{font-size:19px; margin:0;}
+  .streak{color:var(--acc); font-size:14px;}
+  .chip{display:inline-block; font-size:12px; color:var(--acc); background:#0c4a6e;
+    border:1px solid #0ea5e9; border-radius:99px; padding:2px 10px; margin-bottom:8px;}
+  .tag{color:var(--dim); font-size:12px; margin-left:8px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px;}
+  .q{font-size:17px; margin:4px 0 14px; white-space:pre-wrap;}
+  .codehint{color:var(--hint); font-size:13px; margin-bottom:10px;}
+  .a{background:var(--card2); border-radius:10px; padding:12px; white-space:pre-wrap;
+    font-size:15px; color:#cbd5e1; margin-bottom:12px; display:none;}
+  .a.show{display:block;}
+  button{border:none; border-radius:10px; padding:12px 16px; font-size:15px; cursor:pointer;
+    background:#334155; color:var(--txt); font-weight:600;}
+  button:active{transform:scale(.97);}
+  .btn-primary{background:#0369a1; width:100%;}
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .row button{flex:1; min-width:76px;}
+  .ok{background:#166534; color:#d1fae5;}
+  .hint{background:#713f12; color:#fef3c7;}
+  .no{background:#7f1d1d; color:#fee2e2;}
+  .skip{background:transparent; color:var(--dim); font-size:13px; padding:8px; flex:0 0 auto;}
+  .summary{color:var(--dim); font-size:14px; text-align:center; margin:10px 0;}
+  .sum-num{color:var(--txt); font-weight:700;}
+  /* 底部导航 */
+  nav{position:fixed; bottom:0; left:0; right:0; background:#0b1220; border-top:1px solid var(--line);
+    display:flex; padding:6px 0 calc(6px + env(safe-area-inset-bottom)); z-index:10;}
+  nav button{background:none; flex:1; font-size:13px; padding:8px 0; color:var(--dim); display:flex;
+    flex-direction:column; align-items:center; gap:2px;}
+  nav button .ic{font-size:18px;}
+  nav button.on{color:var(--acc);}
+  .badge{background:var(--no); color:#fff; border-radius:99px; font-size:11px; padding:0 6px; margin-left:4px;}
+  /* 列表 */
+  .item{border-bottom:1px solid var(--line); padding:12px 2px;}
+  .item .t{font-size:15px; margin-bottom:6px;}
+  .item .meta{font-size:12px; color:var(--dim);}
+  .item .a{font-size:14px;}
+  .small{font-size:13px; color:var(--dim);}
+  select,input[type=number],textarea{background:var(--card2); color:var(--txt); border:1px solid var(--line);
+    border-radius:8px; padding:8px; font-size:14px; width:100%;}
+  textarea{min-height:110px; font-family:monospace; font-size:12px;}
+  fieldset{border:1px solid var(--line); border-radius:10px; margin:10px 0; padding:10px;}
+  legend{color:var(--dim); font-size:13px;}
+  label{display:inline-flex; align-items:center; gap:6px; margin:6px 10px 6px 0; font-size:14px;}
+  h2{font-size:16px; margin:18px 0 8px;}
+  .hidden{display:none;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .stat{background:var(--card); border-radius:10px; padding:10px; text-align:center;}
+  .stat b{display:block; font-size:18px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>八股自测器</h1>
+    <span class="streak">🔥 连续 <b id="streakN">0</b> 天</span>
+  </header>
+
+  <!-- 自测视图 -->
+  <section id="view-quiz">
+    <div class="card" id="quizCard">
+      <div id="quizMeta"></div>
+      <div class="q" id="quizQ"></div>
+      <div class="codehint hidden" id="quizCodeHint">✍️ 默写题：先在纸上 / 记事本写完，再点「显示答案」对照。</div>
+      <div class="a" id="quizA"></div>
+      <button class="btn-primary" id="btnShow">显示答案</button>
+      <div class="row hidden" id="gradeRow">
+        <button class="no" id="btnNo">✗ 不会/错了</button>
+        <button class="hint" id="btnHint">△ 提示才想起</button>
+        <button class="ok" id="btnOk">✓ 答对了</button>
+      </div>
+      <div class="row" id="skipRow"><button class="skip" id="btnSkip">跳过这道 →</button></div>
+    </div>
+    <div class="card hidden" id="quizDone">
+      <div class="q">本组完成 🎉</div>
+      <div class="summary" id="doneSummary"></div>
+      <button class="btn-primary" id="btnAgain">再来一组</button>
+    </div>
+    <div class="summary" id="dueInfo"></div>
+  </section>
+
+  <!-- 随机抽题视图 -->
+  <section id="view-random" class="hidden">
+    <div class="card">
+      <div class="q">随机抽题</div>
+      <div class="small" style="margin-bottom:10px">自测模式：抽 N 道随机题，判卷规则与每日自测相同。</div>
+      <div class="row" style="margin-bottom:10px">
+        <label>数量 <input type="number" id="randN" min="3" max="20" value="5" style="width:70px;display:inline-block"></label>
+      </div>
+      <button class="btn-primary" id="btnRand">开始随机自测</button>
+    </div>
+    <div class="card" id="randCard">
+      <div id="randMeta"></div>
+      <div class="q" id="randQ"></div>
+      <div class="codehint hidden" id="randCodeHint">✍️ 默写题：先写再看答案。</div>
+      <div class="a" id="randA"></div>
+      <button class="btn-primary" id="btnRandShow">显示答案</button>
+      <div class="row hidden" id="randGradeRow">
+        <button class="no" id="btnRandNo">✗</button>
+        <button class="hint" id="btnRandHint">△</button>
+        <button class="ok" id="btnRandOk">✓</button>
+      </div>
+      <div class="row"><button class="skip" id="btnRandSkip">跳过 →</button></div>
+    </div>
+    <div class="card hidden" id="randDone">
+      <div class="q">随机组完成 🎉</div>
+      <div class="summary" id="randDoneSummary"></div>
+      <button class="btn-primary" id="btnRandAgain">再来一组</button>
+    </div>
+  </section>
+
+  <!-- 错题本视图 -->
+  <section id="view-err" class="hidden">
+    <div class="summary" id="errInfo"></div>
+    <div id="errList"></div>
+  </section>
+
+  <!-- 数据视图 -->
+  <section id="view-data" class="hidden">
+    <div class="card">
+      <div class="q">学习统计</div>
+      <div id="statsBox" class="grid2"></div>
+    </div>
+    <div class="card">
+      <div class="q">范围设置</div>
+      <fieldset><legend>考哪些领域（没学的别勾）</legend>
+        <div id="domainBox"></div>
+      </fieldset>
+      <div class="small">每组题数：</div>
+      <input type="number" id="setSize" min="3" max="20" style="margin-bottom:10px">
+      <button class="btn-primary" id="btnSaveSet">保存设置</button>
+    </div>
+    <div class="card">
+      <div class="q">备份 / 恢复</div>
+      <div class="small">⚠️ 进度存在本浏览器里（localStorage），清缓存会丢。每周点一次「下载备份」。</div>
+      <div class="row" style="margin:10px 0">
+        <button id="btnExport">下载备份</button>
+        <button id="btnExportCopy">复制备份文本</button>
+      </div>
+      <div class="small" style="margin:10px 0 4px">恢复：把备份文本粘贴到这里（或选备份文件）</div>
+      <textarea id="importBox" placeholder='{"v":1,"rec":{...}}'></textarea>
+      <div class="row" style="margin:10px 0">
+        <button id="btnImportApply">应用粘贴内容</button>
+        <label class="small" style="border:1px dashed var(--line);padding:10px;border-radius:8px">
+          选择备份文件<input type="file" id="fileInput" accept=".json,application/json" class="hidden">
+        </label>
+      </div>
+      <button class="no" id="btnReset" style="width:100%;background:transparent;color:var(--no)">重置全部进度</button>
+    </div>
+    <div class="card">
+      <div class="q">关于</div>
+      <div class="small">
+        题源：Java/MySQL/JavaWeb 面经高频题（按已学范围筛选）。<br>
+        判卷：自评（✓ △ ✗）；✗ 的题明天起每天到期，直到答对。<br>
+        📌 每天与 AI 会话里的「正式考」同步：把 ✗ 的题在「错题本」里点「复制错题清单」贴给 AI。
+      </div>
+      <div class="row" style="margin-top:10px"><button id="btnErrCopy">复制错题清单给 AI</button></div>
+    </div>
+  </section>
+</div>
+
+<nav>
+  <button data-view="view-quiz" class="on"><span class="ic">📝</span>每日自测<span class="badge hidden" id="dueBadge"></span></button>
+  <button data-view="view-random"><span class="ic">🎲</span>随机抽题</button>
+  <button data-view="view-err"><span class="ic">📕</span>错题本</button>
+  <button data-view="view-data"><span class="ic">⚙️</span>数据</button>
+</nav>
+
+<script>
+'use strict';
+/* ================= 题库（按"已学"白名单筛选，2026-12 版） ================= */
+const BANK = [
+/* ---------- JavaSE ---------- */
+{id:'J01',d:'JavaSE',tag:'HashMap',q:'HashMap 的 put 流程：怎么找桶？什么时候挂链表？什么时候树化？什么时候扩容？',a:`1. 对 key 算 hash，再 (n-1) & hash 找到桶下标（容量为 2 的幂时等价取模且更快）。\n2. 桶空直接放；冲突挂链表。\n3. 链表长度 ≥8 且数组容量 ≥64 时，链表转红黑树。\n4. size > 容量×0.75 时扩容为 2 倍；JDK8 是尾插法。`},
+{id:'J02',d:'JavaSE',tag:'HashMap',q:'HashMap 的容量为什么必须是 2 的幂？',a:`1. (n-1) & hash 等价于 hash % n，位运算更快。\n2. 扩容后元素要么留在原位，要么移到「原位置 + 旧容量」，重散列快。\n3. 若非 2 的幂，n-1 的二进制低位有 0，部分桶永远空，冲突变多。`},
+{id:'J03',d:'JavaSE',tag:'HashMap',q:'HashMap 1.7 和 1.8 的区别？',a:`1. 1.7 数组+链表（头插），1.8 数组+链表+红黑树（尾插）。\n2. 1.7 并发扩容头插可能形成环导致死循环；1.8 尾插修复。\n3. 1.8 链表 ≥8 且数组 ≥64 才树化。`},
+{id:'J04',d:'JavaSE',tag:'集合',q:'ArrayList 和 LinkedList 的区别？各自 get / 中间插入的复杂度？怎么选？',a:`1. ArrayList 底层数组，随机访问 get O(1)；LinkedList 底层双向链表，get O(n)。\n2. 中间插入：ArrayList 要把后面元素整体搬移 O(n)；LinkedList 改指针 O(1)（但要先遍历定位）。\n3. 读多写少用 ArrayList；头尾频繁增删用 LinkedList（或用 ArrayDeque）。`},
+{id:'J05',d:'JavaSE',tag:'集合',q:'ArrayList 的扩容机制？',a:`1. JDK8 默认容量 10，第一次 add 时才初始化。\n2. 满了按 1.5 倍扩容（old + old>>1），用 Arrays.copyOf 复制到新数组。\n3. 尾部 add 均摊 O(1)；频繁扩容浪费，可预估大小用带参构造。`},
+{id:'J06',d:'JavaSE',tag:'基础',q:'== 和 equals 的区别？',a:`1. 基本类型：== 比值。\n2. 引用类型：== 比地址（是不是同一个对象）。\n3. equals 是 Object 的方法，默认实现也是比地址；String、Integer 等重写后比值。\n4. 字符串比较内容一律用 equals，不用 ==。`},
+{id:'J07',d:'JavaSE',tag:'基础',q:'重写 equals 为什么必须重写 hashCode？',a:`1. 约定：两个对象 equals 相等，hashCode 必须相等。\n2. HashMap/HashSet 先按 hashCode 定位桶，再 equals 比较。\n3. 只重写 equals 不重写 hashCode：同一对象 hash 不同 → 放进 Map 后 get 找不到（"同一个对象取不出来"）。`},
+{id:'J08',d:'JavaSE',tag:'String',q:'String 为什么不可变？好处是什么？频繁拼接怎么办？',a:`1. 底层 final 的 char[]（JDK9 后 byte[]），没有修改内容的方法。\n2. 好处：可以安全共享（常量池）、当 HashMap 的 key 稳定、天然线程安全。\n3. 每次拼接产生新对象 → 频繁拼接用 StringBuilder（线程不安全但快）或 StringBuffer（安全）。`},
+{id:'J09',d:'JavaSE',tag:'String',q:'String 常量池：new String("a") 创建了几个对象？intern 干什么？',a:`1. "a" 字面量放常量池；new 在堆上再建一个对象 → 两个对象。\n2. intern()：池里已有就返回池中引用，没有就把当前字符串放进池。\n3. 坑：s1=="a" 可能 true（池），new 出来的 == 为 false。`},
+{id:'J10',d:'JavaSE',tag:'String',q:'StringBuilder 和 StringBuffer 的区别？',a:`1. 都可变，适合频繁拼接。\n2. StringBuffer 的方法带 synchronized，线程安全但慢。\n3. StringBuilder 无锁、快，单线程（局部变量）用它。`},
+{id:'J11',d:'JavaSE',tag:'包装类',q:'包装类的缓存和 == 陷阱？',a:`1. Integer 缓存 -128~127（IntegerCache），范围内自动装箱复用同一对象。\n2. 范围内 == 比地址可能 true，范围外 false → 比大小/比内容一律用 equals。\n3. 自动装箱拆箱发生在赋值、方法参数、运算时。`},
+{id:'J12',d:'JavaSE',tag:'OOP',q:'接口和抽象类的区别？什么时候用谁？',a:`1. 抽象类：单继承；可有构造器、成员变量、非抽象方法；语义是"是什么"（is-a）。\n2. 接口：多实现；成员默认 public static final；JDK8 起有 default/static 方法；语义是"能干什么"。\n3. 需要多继承行为/解耦用接口，需要复用代码用抽象类。`},
+{id:'J13',d:'JavaSE',tag:'OOP',q:'static 和 final 的作用？',a:`1. static：类级别，全类共享一份；静态方法只能访问静态成员，不能直接用 this。\n2. final：修饰变量=常量不可改；修饰方法=不能重写；修饰类=不能继承。\n3. static final 一起 = 类常量。`},
+{id:'J14',d:'JavaSE',tag:'设计模式',q:'单例模式：饿汉式和懒汉式（双重检查）怎么写？为什么判空两次？',a:`饿汉：类加载时就 new，私有构造 + 静态字段 + getInstance 返回；线程安全但提前占用。\n懒汉 DCL：volatile 修饰实例 + synchronized + 两次判空。\n1. 第一次判空：避免每次调用都加锁（性能）。\n2. 第二次判空：防止两个线程同时通过第一层后重复 new。\n3. volatile：防止指令重排序导致拿到"未初始化完"的对象。`},
+{id:'J15',d:'JavaSE',tag:'异常',q:'Error 和 Exception 的区别？受检异常和非受检异常的区别？',a:`1. 都是 Throwable 子类；Error 是系统级错误（OOM、栈溢出），程序不处理。\n2. Exception 分两类：受检（编译期强制 try-catch 或 throws，如 IOException、SQLException）；非受检（RuntimeException，如 NPE、下标越界，不强制处理）。\n3. 业务可预料的错误用自定义受检异常，程序员 bug 用运行时异常。`},
+{id:'J16',d:'JavaSE',tag:'异常',q:'try-catch-finally 中 finally 一定执行吗？finally 里有 return 会怎样？',a:`1. 一定执行，除非 System.exit() 或 JVM 崩溃。\n2. return 前先执行 finally。\n3. finally 里写 return 会覆盖 try 里的返回值 → 规范禁止在 finally 里 return。`},
+{id:'J17',d:'JavaSE',tag:'异常',q:'try-with-resources 是什么？好处？',a:`1. 括号里声明实现了 AutoCloseable 的资源（流、连接），代码块结束自动 close。\n2. 不用手动在 finally 里关流，少写重复代码、少忘关。\n3. 多个资源用分号分隔，关闭顺序与声明相反。`},
+{id:'J18',d:'JavaSE',tag:'泛型',q:'泛型的作用？什么是类型擦除？',a:`1. 编译期类型检查：把类型错误从运行期提前到编译期，省去强制转型。\n2. 类型擦除：编译后泛型信息被擦掉，运行时只有 Object/上界（List<String> 和 List<Integer> 运行时一样）。\n3. 所以不能 new 泛型数组、不能用 instanceof 判断泛型类型。`},
+{id:'J19',d:'JavaSE',tag:'IO',q:'字节流和字符流的区别？什么时候用哪个？',a:`1. 字节流 InputStream/OutputStream：按字节，处理二进制（图片、音频、任何文件）。\n2. 字符流 Reader/Writer：按字符 + 指定编码，处理文本。\n3. 文本文件用字符流（避免中文乱码），二进制必须字节流；转换流 InputStreamReader 在两者间转。`},
+{id:'J20',d:'JavaSE',tag:'IO',q:'缓冲流为什么快？',a:`1. BufferedInputStream/BufferedReader 内部 8KB 缓冲区，一次读一大块。\n2. 把多次系统调用合并成少数几次，减少磁盘 IO 次数。\n3. 注意关闭前 flush 或 close 会把缓冲写出去。`},
+{id:'J21',d:'JavaSE',tag:'IO',q:'序列化是什么？serialVersionUID 和 transient 干什么？',a:`1. 把对象转成字节流保存/传输；实现 Serializable 接口。\n2. serialVersionUID：版本号，反序列化时校验，不一致抛 InvalidClassException。\n3. transient 修饰的字段不参与序列化（如密码）。`},
+{id:'J22',d:'JavaSE',tag:'多线程',q:'创建线程的几种方式？优先用哪种？',a:`1. 继承 Thread，重写 run()。\n2. 实现 Runnable，传给 Thread。\n3. 实现 Callable + FutureTask，可以有返回值/异常。\n4. 优先实现 Runnable/Callable：Java 单继承，实现接口不占用继承位，且任务和线程解耦。`},
+{id:'J23',d:'JavaSE',tag:'多线程',q:'线程的生命周期（状态）有哪些？',a:`NEW 新建（还没 start）→ RUNNABLE 就绪/运行 → BLOCKED 等锁 / WAITING 无限等待(wait/join) / TIMED_WAITING 限时等待(sleep) → TERMINATED 结束。\n注意：start() 只能调一次；sleep 不释放锁，wait 释放锁。`},
+{id:'J24',d:'JavaSE',tag:'多线程',q:'synchronized 的用法和作用？',a:`1. 修饰方法：锁 this；修饰静态方法：锁类对象；修饰代码块：锁指定对象。\n2. 作用：保证同一把锁的代码互斥执行 + 可见性 + 防止重排序。\n3. 可重入：同一线程可重复获取自己持有的锁。\n4. 经典场景：多线程卖票，不加锁会超卖。`},
+{id:'J25',d:'JavaSE',tag:'多线程',q:'volatile 的作用和局限？',a:`1. 保证可见性：一个线程改了，其他线程立刻看到（禁缓存）。\n2. 禁止指令重排序（如 DCL 单例）。\n3. 不保证原子性：i++ 这种"读-改-写"还是会被穿插 → 计数场景必须加锁或用原子类。`},
+{id:'J26',d:'JavaSE',tag:'多线程',q:'死锁是什么？产生的四个必要条件？怎么避免？',a:`定义：两个线程各自持有对方需要的锁，互相等待，永远阻塞。\n四条件：互斥、持有并等待、不可剥夺、循环等待。\n避免：破循环等待——所有线程按相同顺序拿锁；或用 tryLock 加超时。`},
+{id:'J27',d:'JavaSE',tag:'多线程',q:'线程池的 7 个参数？提交任务后的执行流程？',a:`7 参数：corePoolSize 核心线程数、maximumPoolSize 最大线程数、keepAliveTime 空闲存活时间、unit 时间单位、workQueue 工作队列、threadFactory 线程工厂、handler 拒绝策略。\n流程：核心线程没满 → 建核心线程；满了 → 进队列；队列满了 → 扩到最大线程；最大也满 → 拒绝策略。`},
+{id:'J28',d:'JavaSE',tag:'多线程',q:'线程池 4 种拒绝策略？',a:`1. AbortPolicy：抛 RejectedExecutionException（默认）。\n2. CallerRunsPolicy：由提交任务的线程自己执行。\n3. DiscardPolicy：直接丢弃。\n4. DiscardOldestPolicy：丢弃队列里最老的再尝试。`},
+{id:'J29',d:'JavaSE',tag:'Lambda',q:'Lambda 表达式是什么？Stream 中间操作和终止操作的区别？',a:`1. Lambda 是对函数式接口（只有一个抽象方法）的简写：(参数) -> {方法体}。\n2. 中间操作 filter/map/sorted 返回新 Stream，惰性（不触发计算）。\n3. 终止操作 collect/count/forEach 才真正执行整条流水线。`},
+{id:'J30',d:'JavaSE',tag:'集合',q:'Comparable 和 Comparator 的区别？',a:`1. Comparable：类实现 compareTo，定义"自然排序"，侵入类内部，一种规则。\n2. Comparator：外部比较器，实现 compare，不侵入，可传多种规则。\n3. Collections.sort(list, comparator) / TreeMap(comparator) 传外部比较器更灵活。`},
+
+/* ---------- MySQL ---------- */
+{id:'M01',d:'MySQL',tag:'索引',q:'为什么 InnoDB 索引用 B+ 树，不用哈希 / 红黑树 / B 树？',a:`1. B+ 树矮胖：三、四层能存千万级数据，IO 次数少（磁盘 IO 最贵）。\n2. 叶子节点用链表相连：范围查询/排序顺着链表走，哈希做不到范围。\n3. 非叶子只存键不存数据：同样层高能装更多，比 B 树更矮。\n4. 红黑树二叉、太高，IO 次数多。`},
+{id:'M02',d:'MySQL',tag:'索引',q:'聚簇索引、二级索引、回表、覆盖索引分别是什么？',a:`1. 聚簇索引：InnoDB 表按主键的 B+ 树组织，叶子存整行数据。\n2. 二级索引：叶子存"索引列 + 主键值"。\n3. 回表：二级索引查到主键，再回聚簇索引查整行，多一次 IO。\n4. 覆盖索引：查询的列全在二级索引里，不用回表（Extra 显示 Using index）。`},
+{id:'M03',d:'MySQL',tag:'索引',q:'联合索引的最左前缀原则？',a:`1. 联合索引 (a,b,c) 按 a、再 b、再 c 有序，像字典先按拼音再按笔画。\n2. 查询条件必须从最左列开始连续匹配：a、a+b、a+b+c 能用；跳过 a 直接 b/c 用不上。\n3. 所以建联合索引时把区分度高、查询频繁的列放最左。`},
+{id:'M04',d:'MySQL',tag:'索引',q:'索引失效的常见场景？',a:`1. 对索引列做函数/运算（WHERE YEAR(date)=2026）。\n2. 隐式类型转换（字符串列和数字比）。\n3. like '%xx' 前导模糊（'xx%' 可以走）。\n4. 不满足最左前缀；OR 两侧没有都有索引。\n5. 注意：优化器认为全表扫描更快时也会放弃索引。`},
+{id:'M05',d:'MySQL',tag:'事务',q:'事务的 ACID 分别是什么？',a:`A 原子性：一组操作要么全成功要么全回滚（undo log）。\nC 一致性：事务前后数据满足约束（由 AID 共同保证）。\nI 隔离性：并发事务互不干扰（锁 + MVCC）。\nD 持久性：提交后不丢（redo log）。`},
+{id:'M06',d:'MySQL',tag:'事务',q:'四种隔离级别？各解决什么问题？MySQL 默认是哪个？',a:`READ UNCOMMITTED 读未提交：什么都不解决（有脏读）。\nREAD COMMITTED 读已提交：解决脏读，仍有不可重复读、幻读。\nREPEATABLE READ 可重复读：解决脏读+不可重复读，仍有幻读（InnoDB 用 MVCC 基本解决）。\nSERIALIZABLE 串行化：全解决，性能最差。\nMySQL/InnoDB 默认 REPEATABLE READ。`},
+{id:'M07',d:'MySQL',tag:'事务',q:'脏读、不可重复读、幻读分别是什么？',a:`1. 脏读：读到别的事务还没提交的数据（可能回滚）。\n2. 不可重复读：同一事务两次读同一行，值不同（别人改了这一行并提交）。\n3. 幻读：同一事务两次范围查询，行数不同（别人插了新行）。`},
+{id:'M08',d:'MySQL',tag:'事务',q:'MVCC 是什么？大概怎么实现？',a:`1. 多版本并发控制：不加锁实现"快照读"，读写互不阻塞。\n2. 每行有隐藏列：事务 ID、回滚指针（trx_id、roll_pointer），更新产生 undo log 版本链。\n3. ReadView：记录当前活跃事务，判断版本链上哪个版本对本事务可见。\n4. RR 级别下，同一事务读的是同一个快照 → 解决不可重复读。（概念级，面试能讲到这层）`},
+{id:'M09',d:'MySQL',tag:'优化',q:'EXPLAIN 里 type、key、rows、Extra 怎么看？',a:`1. type 从好到坏：system>const>eq_ref>ref>range>index>ALL，至少要到 range。\n2. key：实际用的索引；key 为 NULL 说明没用上。\n3. rows：估计要扫描的行数，越小越好。\n4. Extra：Using index=覆盖索引；Using filesort=额外排序要优化；Using temporary=用了临时表要警惕。`},
+{id:'M10',d:'MySQL',tag:'优化',q:'深分页（limit 1000000,10）为什么慢？怎么优化？',a:`1. 要扫描并丢弃前 100 万行，还要回表查整行，代价大。\n2. 延迟关联：先查主键（覆盖索引只扫索引不回表），再关联拿整行：SELECT * FROM t JOIN (SELECT id FROM t ORDER BY id LIMIT 1000000,10) x ON t.id=x.id。\n3. 有"下一页"场景用游标（WHERE id>上次最大 id LIMIT 10）。`},
+{id:'M11',d:'MySQL',tag:'存储引擎',q:'InnoDB 和 MyISAM 的区别？',a:`1. InnoDB：支持事务、行锁、外键，崩溃可恢复（redo），默认引擎。\n2. MyISAM：不支持事务、表锁、查询快，崩溃可能丢数据。\n3. 现在默认都选 InnoDB。`},
+{id:'M12',d:'MySQL',tag:'设计',q:'三大范式分别解决什么？',a:`1NF：列不可再分（原子性，选项不能存"A,B"）。\n2NF：非主属性完全依赖主键（消除部分依赖，多对多拆中间表）。\n3NF：非主属性不传递依赖主键（消除传递依赖）。\n口诀：逐级拆表；实际项目允许适度反范式化换性能。`},
+{id:'M13',d:'MySQL',tag:'SQL',q:'WHERE、GROUP BY、HAVING 的执行顺序和区别？',a:`顺序：FROM → WHERE 先筛行 → GROUP BY 分组 → HAVING 筛组 → SELECT → ORDER BY → LIMIT。\n区别：WHERE 在分组前过滤行，不能写聚合函数；HAVING 在分组后过滤组，能写聚合条件（HAVING COUNT(*)>1）。`},
+{id:'M14',d:'MySQL',tag:'SQL',q:'窗口函数和普通聚合函数的区别？',a:`1. 聚合函数（GROUP BY）：一组压成一行，行数变少。\n2. 窗口函数：每一行都保留，旁边多一列计算结果（OVER(PARTITION BY ... ORDER BY ...)）。\n3. 常见：ROW_NUMBER/RANK/DENSE_RANK 排名、LAG/LEAD 前后行、SUM 累计。`},
+{id:'M15',d:'MySQL',tag:'SQL',q:'SQL 题：查每个部门工资最高的员工（分组 Top-N）。',a:`用窗口函数：\nSELECT * FROM (\n  SELECT *, ROW_NUMBER() OVER(PARTITION BY dept_id ORDER BY salary DESC) rn\n  FROM emp) t WHERE rn = 1;\n要点：PARTITION BY 按部门分组、ORDER BY 组内排序、rn=1 取每组第一；RANK 并列会跳过名次，ROW_NUMBER 不会。`},
+{id:'M16',d:'MySQL',tag:'索引',q:'索引下推（ICP）是什么？',a:`1. 联合索引 (a,b) 查询 a 和 b：老版本查完 a 直接回表再比 b；ICP 把 b 的过滤在索引层先做。\n2. 减少回表次数 → 减少 IO。\n3. EXPLAIN 里 Extra 显示 Using index condition。`},
+{id:'M17',d:'MySQL',tag:'优化',q:'一条 SQL 很慢，排查思路？',a:`1. 开慢查询日志（long_query_time）或先 EXPLAIN 看执行计划。\n2. 看 type 是否全表扫、key 有没有用上、rows 大不大、Extra 有没有 filesort/temporary。\n3. 该加索引就加（注意最左前缀、避免失效）。\n4. 再考虑深分页、大事务、锁等待等因素。`},
+{id:'M18',d:'MySQL',tag:'事务',q:'MySQL 里怎么开启/提交/回滚事务？autocommit 是什么？',a:`1. 默认 autocommit=1：每条语句自动提交。\n2. 事务写法：START TRANSACTION（或 SET autocommit=0）→ 执行 SQL → COMMIT / ROLLBACK。\n3. JDBC 同理：connection.setAutoCommit(false) → 提交 commit()，异常 rollback()，忘了关自动提交 = 事务失效。`},
+{id:'M19',d:'MySQL',tag:'SQL',q:'varchar 和 char 的区别？',a:`1. varchar：变长，按实际长度+长度字节存储，省空间，适合长短不一的字段。\n2. char：定长，存不满补空格，读写略快，适合定长字段（手机号、md5）。\n3. varchar 要预留最大长度，超出截断/报错。`},
+
+/* ---------- JDBC ---------- */
+{id:'B01',d:'JDBC',tag:'基础',q:'JDBC 操作数据库的完整流程？',a:`1. 加载驱动 Class.forName("com.mysql.cj.jdbc.Driver")（新版可省略）。\n2. DriverManager.getConnection(url, user, password) 拿连接。\n3. 创建 PreparedStatement，设参数。\n4. executeQuery/executeUpdate 执行。\n5. 处理 ResultSet。\n6. 倒序关闭资源（ResultSet → Statement → Connection）。`},
+{id:'B02',d:'JDBC',tag:'基础',q:'PreparedStatement 和 Statement 的区别？',a:`1. PreparedStatement 预编译 SQL，占位符 ? 传参；Statement 直接拼接字符串。\n2. PreparedStatement 防 SQL 注入（参数当数据不当代码）。\n3. 预编译可复用执行计划，批量执行更快。\n4. 一律用 PreparedStatement。`},
+{id:'B03',d:'JDBC',tag:'安全',q:'什么是 SQL 注入？怎么防？',a:`1. 用户输入拼进 SQL 字符串，如 ' or 1=1 --，改变原 SQL 语义。\n2. 防护：用 PreparedStatement 参数化查询，参数永远不会被当作 SQL 执行。\n3. 其他：后端校验输入、最小权限账号。`},
+{id:'B04',d:'JDBC',tag:'事务',q:'JDBC 里怎么写事务？常见失效原因？',a:`1. connection.setAutoCommit(false) 关自动提交 → 业务 SQL → commit()；异常 catch 里 rollback()。\n2. 失效原因：忘了 setAutoCommit(false)（每条都自动提交）；异常被 try 吞了没回滚；连接被关闭。`},
+{id:'B05',d:'JDBC',tag:'连接池',q:'为什么用连接池？Druid 是什么？',a:`1. 建连接很贵（TCP 握手 + 认证），池化复用连接，用完归还。\n2. Druid：阿里的数据库连接池，带监控、防 SQL 注入、性能好。\n3. 连接用完必须 close（池化后 close 是"归还"不是真关闭）。`},
+{id:'B06',d:'JDBC',tag:'基础',q:'ResultSet 怎么遍历？资源关闭的顺序？',a:`1. while(rs.next()) 一行一行读；用 getXxx(列名/序号) 取字段。\n2. 关闭顺序与打开相反：ResultSet → Statement → Connection。\n3. 用 try-with-resources 自动关最省心。`},
+
+/* ---------- 数据结构 ---------- */
+{id:'D01',d:'数据结构',tag:'排序',q:'快排的思想？时间/空间复杂度？稳定吗？',a:`1. 分治：选基准 partition 一趟，把小的放左边大的放右边，再递归排两边。\n2. 平均 O(nlogn)，最坏（已有序+固定基准）O(n²)，递归栈 O(logn)。\n3. 不稳定（相同元素可能换位置）。`},
+{id:'D02',d:'数据结构',tag:'排序',q:'归并排序的思想和复杂度？稳定吗？',a:`1. 分治：递归把数组对半拆到单个元素，再两两合并成有序。\n2. 时间稳定 O(nlogn)，但需要 O(n) 额外空间。\n3. 稳定排序（合并时先取左半边的元素）。`},
+{id:'D03',d:'数据结构',tag:'排序',q:'什么是排序稳定性？哪些排序稳定哪些不稳定？',a:`定义：相等元素排序前后相对顺序不变 = 稳定。\n稳定：冒泡、插入、归并、基数、桶。\n不稳定：选择、快排、希尔、堆。\n口诀：快选希堆不稳，冒插归基稳。`},
+{id:'D04',d:'数据结构',tag:'排序',q:'默写：8 种排序的平均/最坏时间复杂度和稳定性。',a:`冒泡 n²/n² 稳定\n选择 n²/n² 不稳定\n插入 n²/n² 稳定\n希尔 nlogn~n² / 不稳定\n快排 nlogn/n² 不稳定\n归并 nlogn/nlogn 稳定\n堆排 nlogn/nlogn 不稳定\n基数 d(n+k) 稳定`,code:true},
+{id:'D05',d:'数据结构',tag:'查找',q:'二分查找的边界写法（闭区间版）要点？',a:`int left=0, right=n-1;\nwhile(left <= right){            // 闭区间，<= 不能写成 <\n  int mid = left + (right-left)/2;   // 防溢出，不能写 (left+right)/2\n  if(a[mid]==target) return mid;\n  else if(a[mid]<target) left = mid+1;\n  else right = mid-1;\n}\nreturn -1;`,code:true},
+{id:'D06',d:'数据结构',tag:'链表',q:'反转单链表怎么做？',a:`三指针：prev=null, cur=head；循环里 next=cur.next 暂存 → cur.next=prev → prev=cur → cur=next；返回 prev。\n递归：先把后面反转，再把当前接上去。\n时间复杂度 O(n)，空间 O(1)（迭代版）。`,code:true},
+{id:'D07',d:'数据结构',tag:'链表',q:'怎么判断链表有环？',a:`快慢指针：slow 走 1 步，fast 走 2 步。\n1. fast 走到 null（或 fast.next==null）→ 无环。\n2. slow 和 fast 相遇 → 有环。\n找入口：相遇后一个指针回起点，两个都走 1 步，再次相遇点就是环入口。`,code:true},
+{id:'D08',d:'数据结构',tag:'栈队列',q:'栈和队列的区别？各有什么应用？',a:`栈：后进先出 LIFO，只在栈顶操作；应用：函数调用栈、括号匹配、表达式求值、DFS。\n队列：先进先出 FIFO，队尾进队头出；应用：任务排队、层序遍历、BFS。`},
+{id:'D09',d:'数据结构',tag:'栈队列',q:'循环队列怎么判断队空和队满？取模容易错在哪？',a:`1. 牺牲一个位置法：front==rear 空；(rear+1)%size==front 满。\n2. 或另设 count 计数。\n3. 坑：rear=(rear+1)%size 的 % 不能省；往前退要 (x-1+size)%size 防负数。`,code:true},
+{id:'D10',d:'数据结构',tag:'树',q:'二叉树的先序、中序、后序遍历顺序？',a:`先序：根 → 左 → 右\n中序：左 → 根 → 右（BST 的中序是升序）\n后序：左 → 右 → 根\n递归版都很短；非递归：先中序用栈，后序用双栈或标记法。`,code:true},
+{id:'D11',d:'数据结构',tag:'树',q:'层序遍历用什么结构？',a:`用队列：根入队 → 循环"出队访问，左右孩子入队"，直到队空。\n可用于求树深、右视图、之字形等变种。`},
+{id:'D12',d:'数据结构',tag:'树',q:'二叉搜索树（BST）的特性？中序遍历结果是什么？',a:`1. 左子树所有值 < 根 < 右子树所有值（递归成立）。\n2. 中序遍历得到升序序列。\n3. 查找/插入 O(logn)（平衡时），最坏退化成链表 O(n) → 所以有 AVL/红黑树。\n4. 删除分三种：叶子直接删、单孩子顶替、双孩子找中序后继顶替。`},
+{id:'D13',d:'数据结构',tag:'树',q:'堆是什么？堆排序怎么做？',a:`1. 堆是完全二叉树：大顶堆（父≥子）/小顶堆（父≤子），用数组存（i 的左孩子 2i+1）。\n2. 堆排序：建堆 O(n) → 反复"取堆顶(最大)与末尾交换 + 下沉调整" O(nlogn)。\n3. 优先级队列的底层就是堆；堆排序不稳定。`},
+{id:'D14',d:'数据结构',tag:'哈希',q:'哈希冲突的解决方法？',a:`1. 链地址法：冲突的元素挂链表（JDK HashMap 早期）/红黑树。\n2. 开放寻址法：冲突就往下一个空位放（线性探测/平方探测）。\n3. 再哈希法、公共溢出区。\n负载因子越高冲突越多；装不下就扩容重哈希。`},
+{id:'D15',d:'数据结构',tag:'图',q:'DFS 和 BFS 的区别？分别用什么结构实现？',a:`DFS 深度优先：一条路走到底再回溯，用栈（或递归）；适合路径存在性、连通性。\nBFS 广度优先：一圈一圈扩散，用队列；适合最短路径（无权图）、层序遍历。`},
+{id:'D16',d:'数据结构',tag:'线性表',q:'数组和链表的对比？',a:`数组：连续内存，随机访问 O(1)，插入删除 O(n)，扩容要复制。\n链表：节点+指针，随机访问 O(n)，插入删除 O(1)（定位后），不需要连续空间。\n选型：随机访问多用数组；频繁增删/长度不定用链表。`},
+
+/* ---------- JavaWeb + HTTP ---------- */
+{id:'W01',d:'JavaWeb',tag:'Servlet',q:'Servlet 的生命周期？',a:`1. 类加载 → 实例化（第一次访问时）。\n2. init()：初始化，只调一次。\n3. service()：每次请求都调，内部按请求方式分发到 doGet/doPost。\n4. destroy()：应用停止时调，释放资源。\n注意：Servlet 是单实例多线程，所以不要在 Servlet 里放可变成员变量。`},
+{id:'W02',d:'JavaWeb',tag:'Servlet',q:'请求转发和重定向的区别？',a:`转发 forward：1 次请求，服务器内部跳转，地址栏不变，request 数据共享，只能在本应用内，可以访问 WEB-INF。\n重定向 redirect：2 次请求，浏览器收到 302 后发新请求，地址栏变，request 不共享（数据要放 session/URL），可以跳到别的网站。`},
+{id:'W03',d:'JavaWeb',tag:'会话',q:'Cookie 和 Session 的区别？登录状态怎么保持的？',a:`1. Cookie 存在客户端浏览器，有大小限制，可被篡改。\n2. Session 存在服务器内存，靠 JSESSIONID 这个 Cookie 关联浏览器和服务器。\n3. 登录流程：登录成功 → session.setAttribute("loginUser", user) → 浏览器带 JSESSIONID → 服务器凭它找回会话。\n4. 敏感数据存 Session，标识存 Cookie。`},
+{id:'W04',d:'JavaWeb',tag:'会话',q:'Session 什么时候失效？禁用 Cookie 怎么办？',a:`1. 超时（web.xml 的 session-timeout，默认 30 分钟）；调 invalidate() 主动销毁；服务器重启（内存型）。\n2. 禁用 Cookie 后 JSESSIONID 带不上：URL 重写（把 sessionid 拼进 URL）\n3. 分布式下 Session 要存 Redis 共享（后话）。`},
+{id:'W05',d:'JavaWeb',tag:'Filter',q:'Filter 的生命周期和过滤链的执行顺序？',a:`1. init() 应用启动时就调（不是第一次访问）；destroy() 应用停止时调。\n2. 每次请求走 doFilter(req, res, chain)，不调用 chain.doFilter 就是拦截（请求到此为止）。\n3. 多个 Filter 按 web.xml/注解的注册顺序：进入 1→2→3，返回 3→2→1（因为 doFilter 是方法调用，栈结构）。\n4. 用途：登录校验、编码统一、日志。`},
+{id:'W06',d:'JavaWeb',tag:'Servlet',q:'Servlet 为什么线程不安全？怎么处理？',a:`1. Servlet 单实例，多个请求并发调用同一个 service 方法。\n2. 在 Servlet 里放成员变量（如计数器、共享对象），并发读写会出错。\n3. 处理：局部变量（每个线程独立）；必须共享的用 synchronized 或并发容器。`},
+{id:'W07',d:'JavaWeb',tag:'HTTP',q:'HTTP 请求报文和响应报文的结构？',a:`请求：请求行（方法 URL 版本）+ 请求头（Host、Cookie、User-Agent…）+ 空行 + 请求体（POST 参数）。\n响应：状态行（版本 状态码 短语）+ 响应头（Content-Type、Set-Cookie…）+ 空行 + 响应体（HTML/JSON）。`},
+{id:'W08',d:'JavaWeb',tag:'HTTP',q:'常见 HTTP 状态码？',a:`200 OK 成功\n301 永久重定向 / 302 临时重定向\n304 未修改（走缓存）\n400 请求错误 / 401 未认证 / 403 禁止访问 / 404 找不到\n500 服务器内部错误 / 502 网关错误 / 503 服务不可用`},
+{id:'W09',d:'JavaWeb',tag:'HTTP',q:'GET 和 POST 的区别？',a:`1. 语义：GET 取数据、POST 提交数据。\n2. 参数位置：GET 拼 URL（有长度限制、留痕），POST 放请求体。\n3. 缓存：GET 可缓存/回退无害（幂等），POST 一般不缓存。\n4. 安全性：都明文，POST 只是参数不在 URL；真正安全要 HTTPS。`},
+{id:'W10',d:'JavaWeb',tag:'Servlet',q:'JavaWeb 中文乱码怎么解决？',a:`1. POST 请求体：request.setCharacterEncoding("UTF-8")，必须写在第一次 getParameter 之前。\n2. GET/URL：Tomcat 8+ 默认 UTF-8，一般不用改。\n3. 响应：response.setContentType("text/html;charset=UTF-8") 要在 getWriter() 之前。\n4. 数据库连接串也带 characterEncoding=utf8。`},
+{id:'W11',d:'JavaWeb',tag:'Servlet',q:'JavaWeb 里的路径问题：相对路径、绝对路径、/ 开头怎么算？',a:`1. 相对路径：相对当前页面 URL，../ 回上一级。\n2. / 开头：浏览器里解析 = 相对服务器根（http://host:port/...），服务器内部转发 = 相对应用根。\n3. 最稳：动态拼 request.getContextPath() + 路径（应用名会变，写死容易错）。\n4. getRequestDispatcher 的路径不能写 ../ 越过应用根（会返回 null → 500）。`},
+{id:'W12',d:'JavaWeb',tag:'Listener',q:'Listener（监听器）是干什么的？',a:`1. 监听域对象（ServletContext/Session/Request）的创建销毁和属性变化。\n2. 如 ServletContextListener：应用启动时执行初始化（加载配置、建连接池）。\n3. 对比 Filter 是拦截请求，Listener 是监听事件。`},
+{id:'W13',d:'JavaWeb',tag:'模板',q:'Thymeleaf 是什么？和 JSP 比有什么不同？',a:`1. 服务端模板引擎：Controller 把数据放 Model，模板渲染成 HTML 返回浏览器。\n2. 用法：th:text、th:each、th:href 等 th: 属性，静态页面可直接用浏览器打开预览。\n3. 比 JSP 干净（不依赖 Servlet 容器编译），是 Spring Boot 官方推荐。`},
+
+/* ---------- 前端 ---------- */
+{id:'F01',d:'前端',tag:'HTML',q:'块级元素和行内元素的区别？常见有哪些？',a:`块级：独占一行、可设宽高，如 div、p、h1、ul、li。\n行内：一行排多个、宽高由内容决定，如 span、a、img。\n用 display:block / inline / inline-block 转换。`},
+{id:'F02',d:'前端',tag:'CSS',q:'CSS 选择器优先级怎么算？',a:`!important > 行内样式 > id > 类/属性/伪类 > 元素/伪元素。\n同优先级看先后（后者覆盖）；具体度高的赢。`},
+{id:'F03',d:'前端',tag:'HTML',q:'表单 method="get" 和 "post" 提交有什么区别？',a:`get：参数拼在 URL 上（?a=1&b=2），有长度限制，会留在历史记录，用于查询。\npost：参数放请求体，相对隐蔽，用于提交/登录/修改。`},
+{id:'F04',d:'前端',tag:'CSS',q:'盒子模型是什么？box-sizing 有什么用？',a:`盒子 = content + padding + border + margin。\n默认 content-box：width 只算内容宽，加 padding/border 会撑大。\nbox-sizing:border-box：width 包含 padding+border，布局更好算。`}
+];
+
+/* ================= 核心逻辑 ================= */
+const STORE_KEY = 'bawen_quiz_v1';
+const IVS = [1, 3, 7, 21];
+const DOMAINS = ['JavaSE', 'MySQL', 'JDBC', '数据结构', 'JavaWeb', '前端'];
+
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function addDays(s, n) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function cmpStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+function $(id) { return document.getElementById(id); }
+function esc(s) { return s; }
+
+function defaultState() {
+  return { v: 1, rec: {}, marks: { ok: 0, hint: 0, no: 0 }, streak: 0, lastDate: '', settings: { domains: DOMAINS.slice(), size: 5 } };
+}
+let state = defaultState();
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return defaultState();
+    const s = JSON.parse(raw);
+    if (!s || s.v !== 1) return defaultState();
+    s.settings = s.settings || { domains: DOMAINS.slice(), size: 5 };
+    s.settings.domains = s.settings.domains || DOMAINS.slice();
+    s.marks = s.marks || { ok: 0, hint: 0, no: 0 };
+    return s;
+  } catch (e) { return defaultState(); }
+}
+function saveState() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function getQ(id) { return BANK.find(b => b.id === id); }
+function byIdMap() { const m = {}; BANK.forEach(b => m[b.id] = b); return m; }
+
+function bumpStreak() {
+  const t = today();
+  if (state.lastDate === t) return;
+  if (state.lastDate === addDays(t, -1)) state.streak += 1; else state.streak = 1;
+  state.lastDate = t;
+  saveState();
+}
+function grade(id, mark) {
+  const r = state.rec[id] || { n: 0, iv: 0, err: 0 };
+  const t = today();
+  if (mark === 'ok') {
+    r.iv = Math.min(r.iv + 1, IVS.length - 1);
+    r.due = r.iv >= IVS.length - 1 ? addDays(t, 30) : addDays(t, IVS[r.iv]);
+  } else if (mark === 'hint') {
+    r.due = addDays(t, 3);
+  } else {
+    r.iv = 0; r.due = addDays(t, 1); r.err += 1;
+  }
+  r.n += 1; r.last = mark; r.lastDate = t;
+  state.rec[id] = r;
+  state.marks[mark] += 1;
+  bumpStreak();
+  saveState();
+}
+
+function buildQuiz(n) {
+  const t = today();
+  const pool = BANK.filter(b => state.settings.domains.includes(b.d));
+  const seen = Object.keys(state.rec);
+  const seenSet = new Set(seen);
+  const due = pool.filter(b => state.rec[b.id] && state.rec[b.id].due <= t)
+    .sort((x, y) => cmpStr(state.rec[x.id].due, state.rec[y.id].due) || cmpStr(state.rec[x.id].lastDate || '', state.rec[y.id].lastDate || ''));
+  const fresh = shuffle(pool.filter(b => !seenSet.has(b.id)));
+  const old = shuffle(pool.filter(b => seenSet.has(b.id) && !(state.rec[b.id].due <= t)))
+    .sort((x, y) => cmpStr(state.rec[x.id].lastDate || '', state.rec[y.id].lastDate || ''));
+  const picks = [];
+  for (const q of due) if (picks.length < n) picks.push(q);
+  for (const q of fresh) if (picks.length < n) picks.push(q);
+  for (const q of old) if (picks.length < n) picks.push(q);
+  return picks;
+}
+
+/* ---- 通用答题卡渲染 ---- */
+let cur = { list: [], i: 0, done: { ok: 0, hint: 0, no: 0 }, mode: 'quiz' };
+const PREFIX = {
+  quiz: { card: 'quizCard', done: 'quizDone', meta: 'quizMeta', q: 'quizQ', hint: 'quizCodeHint', a: 'quizA', show: 'btnShow', grade: 'gradeRow', doneSummary: 'doneSummary' },
+  rand: { card: 'randCard', done: 'randDone', meta: 'randMeta', q: 'randQ', hint: 'randCodeHint', a: 'randA', show: 'btnRandShow', grade: 'randGradeRow', doneSummary: 'randDoneSummary' }
+};
+
+function renderCard() {
+  const p = PREFIX[cur.mode];
+  if (cur.i >= cur.list.length) { showDone(); return; }
+  const q = cur.list[cur.i];
+  $(p.card).classList.remove('hidden');
+  $(p.done).classList.add('hidden');
+  $(p.meta).innerHTML = '<span class="chip">' + q.d + '</span><span class="tag">#' + q.id + ' · ' + q.tag + '</span>';
+  $(p.q).textContent = q.q;
+  const hint = $(p.hint);
+  if (q.code) hint.classList.remove('hidden'); else hint.classList.add('hidden');
+  const a = $(p.a);
+  a.textContent = q.a; a.classList.remove('show');
+  $(p.show).classList.remove('hidden');
+  $(p.grade).classList.add('hidden');
+}
+function showDone() {
+  const p = PREFIX[cur.mode];
+  $(p.card).classList.add('hidden');
+  $(p.done).classList.remove('hidden');
+  $(p.doneSummary).innerHTML = '共 <span class="sum-num">' + cur.list.length + '</span> 题：'
+    + ' ✓ <span class="sum-num" style="color:var(--ok)">' + cur.done.ok + '</span>'
+    + ' △ <span class="sum-num" style="color:var(--hint)">' + cur.done.hint + '</span>'
+    + ' ✗ <span class="sum-num" style="color:var(--no)">' + cur.done.no + '</span>';
+  refreshBadges();
+}
+function onGrade(mark) {
+  const p = PREFIX[cur.mode];
+  grade(cur.list[cur.i].id, mark);
+  cur.done[mark] += 1;
+  cur.i += 1;
+  renderCard();
+}
+
+/* ---- 每日自测 ---- */
+function startQuiz() {
+  const n = state.settings.size || 5;
+  cur = { list: buildQuiz(n), i: 0, done: { ok: 0, hint: 0, no: 0 }, mode: 'quiz' };
+  if (cur.list.length === 0) { $('quizCard').classList.add('hidden'); $('quizDone').classList.remove('hidden'); $('doneSummary').textContent = '题库里没有可出的题（检查范围设置或题库）。'; return; }
+  renderCard();
+}
+$('btnShow').onclick = () => { $('quizA').classList.add('show'); $('btnShow').classList.add('hidden'); $('gradeRow').classList.remove('hidden'); };
+$('btnOk').onclick = () => onGrade('ok');
+$('btnHint').onclick = () => onGrade('hint');
+$('btnNo').onclick = () => onGrade('no');
+$('btnSkip').onclick = () => { cur.i += 1; renderCard(); };
+$('btnAgain').onclick = startQuiz;
+
+/* ---- 随机抽题 ---- */
+function startRand() {
+  const n = Math.min(Math.max(parseInt($('randN').value || '5', 10), 1), 20);
+  const pool = shuffle(BANK.filter(b => state.settings.domains.includes(b.d)));
+  cur = { list: pool.slice(0, n), i: 0, done: { ok: 0, hint: 0, no: 0 }, mode: 'rand' };
+  if (cur.list.length === 0) { $('randCard').classList.add('hidden'); $('randDone').classList.remove('hidden'); $('randDoneSummary').textContent = '没有可抽的题。'; return; }
+  renderCard();
+}
+$('btnRand').onclick = startRand;
+$('btnRandShow').onclick = () => { $('randA').classList.add('show'); $('btnRandShow').classList.add('hidden'); $('randGradeRow').classList.remove('hidden'); };
+$('btnRandOk').onclick = () => onGrade('ok');
+$('btnRandHint').onclick = () => onGrade('hint');
+$('btnRandNo').onclick = () => onGrade('no');
+$('btnRandSkip').onclick = () => { cur.i += 1; renderCard(); };
+$('btnRandAgain').onclick = startRand;
+
+/* ---- 错题本 ---- */
+function renderErr() {
+  const list = BANK.filter(b => state.rec[b.id] && (state.rec[b.id].last === 'no' || state.rec[b.id].last === 'hint'))
+    .sort((x, y) => cmpStr(state.rec[x.id].due, state.rec[y.id].due));
+  $('errInfo').textContent = '共 ' + list.length + ' 道待回炉（按到期日排序）';
+  const box = $('errList');
+  box.innerHTML = '';
+  if (list.length === 0) { box.innerHTML = '<div class="card small">还没有错题。答错的题会自动进来。</div>'; return; }
+  list.forEach(q => {
+    const r = state.rec[q.id];
+    const div = document.createElement('div');
+    div.className = 'card item';
+    const t = document.createElement('div');
+    t.className = 't';
+    t.textContent = '#' + q.id + ' ' + q.q;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = '上次：' + (r.last === 'no' ? '✗ 不会/错' : '△ 提示才想起') + ' · 已错 ' + r.err + ' 次 · 到期 ' + r.due + (r.due <= today() ? '（今天该重考）' : '');
+    const a = document.createElement('div');
+    a.className = 'a';
+    a.textContent = q.a;
+    const btn = document.createElement('button');
+    btn.className = 'btn-primary';
+    btn.style.marginTop = '8px';
+    btn.textContent = '显示 / 隐藏答案';
+    btn.onclick = () => a.classList.toggle('show');
+    div.appendChild(t); div.appendChild(meta); div.appendChild(a); div.appendChild(btn);
+    box.appendChild(div);
+  });
+}
+$('btnErrCopy').onclick = () => {
+  const list = BANK.filter(b => state.rec[b.id] && (state.rec[b.id].last === 'no' || state.rec[b.id].last === 'hint'));
+  const txt = '今天自测的错题清单（请帮我同步进八股错题集）：\n' + list.map(q => '#' + q.id + ' ' + q.q + '（上次:' + (state.rec[q.id].last === 'no' ? '✗' : '△') + '，已错' + state.rec[q.id].err + '次）').join('\n');
+  copyText(txt);
+  alert('已复制，去会话里粘贴给 AI 即可。');
+};
+
+/* ---- 数据 / 设置 ---- */
+function renderSettings() {
+  const box = $('domainBox');
+  box.innerHTML = '';
+  DOMAINS.forEach(d => {
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = d; cb.checked = state.settings.domains.includes(d);
+    cb.onchange = () => { state.settings.domains = DOMAINS.filter(x => { const el = box.querySelector('input[value="' + x + '"]'); return el ? el.checked : false; }); saveState(); refreshBadges(); };
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode(d));
+    box.appendChild(lab);
+  });
+  $('setSize').value = state.settings.size;
+}
+$('btnSaveSet').onclick = () => { state.settings.size = Math.min(Math.max(parseInt($('setSize').value || '5', 10), 3), 20); saveState(); alert('已保存。'); };
+$('btnExport').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '八股自测-备份-' + today() + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('btnExportCopy').onclick = () => { copyText(JSON.stringify(state)); alert('备份文本已复制，粘贴到记事本/微信收藏保存。'); };
+$('btnImportApply').onclick = () => {
+  try {
+    const s = JSON.parse($('importBox').value.trim());
+    if (!s || s.v !== 1 || !s.rec) { alert('格式不对：不是本软件的备份。'); return; }
+    if (!confirm('会覆盖当前进度，确定吗？')) return;
+    s.settings = s.settings || { domains: DOMAINS.slice(), size: 5 };
+    state = s; saveState(); alert('恢复成功。'); refreshAll();
+  } catch (e) { alert('解析失败：' + e.message); }
+};
+$('fileInput').onchange = (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { $('importBox').value = String(fr.result); };
+  fr.readAsText(f);
+};
+$('btnReset').onclick = () => {
+  if (!confirm('确定清空全部进度？建议先下载备份。')) return;
+  localStorage.removeItem(STORE_KEY);
+  location.reload();
+};
+
+function copyText(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt); return; }
+  const ta = document.createElement('textarea');
+  ta.value = txt; document.body.appendChild(ta); ta.select();
+  document.execCommand('copy'); document.body.removeChild(ta);
+}
+
+function renderStats() {
+  const box = $('statsBox');
+  box.innerHTML = '';
+  const total = BANK.length;
+  const stat = document.createElement('div');
+  stat.className = 'stat';
+  stat.innerHTML = '<b>' + total + '</b>题库总数';
+  box.appendChild(stat);
+  const answered = Object.keys(state.rec).length;
+  const st2 = document.createElement('div');
+  st2.className = 'stat';
+  st2.innerHTML = '<b>' + answered + '</b>已答过';
+  box.appendChild(st2);
+  ['ok', 'hint', 'no'].forEach(k => {
+    const names = { ok: '累计答对', hint: '提示才想起', no: '累计不会' };
+    const s = document.createElement('div');
+    s.className = 'stat';
+    s.innerHTML = '<b>' + state.marks[k] + '</b>' + names[k];
+    box.appendChild(s);
+  });
+}
+
+/* ---- 导航与初始化 ---- */
+function refreshBadges() {
+  const t = today();
+  const dueCount = BANK.filter(b => state.settings.domains.includes(b.d) && state.rec[b.id] && state.rec[b.id].due <= t && (state.rec[b.id].last === 'no' || state.rec[b.id].last === 'hint')).length;
+  const badge = $('dueBadge');
+  if (dueCount > 0) { badge.textContent = dueCount; badge.classList.remove('hidden'); } else { badge.classList.add('hidden'); }
+  $('streakN').textContent = state.streak;
+  $('dueInfo').textContent = dueCount > 0 ? '今天有 ' + dueCount + ' 道错题到期，先做每日自测。' : '';
+}
+function refreshAll() { refreshBadges(); renderSettings(); renderStats(); renderErr(); }
+
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    ['view-quiz', 'view-random', 'view-err', 'view-data'].forEach(v => $(v).classList.add('hidden'));
+    $(btn.dataset.view).classList.remove('hidden');
+    if (btn.dataset.view === 'view-err') renderErr();
+  };
+});
+
+state = loadState();
+refreshAll();
+startQuiz();
+</script>
+</body>
+</html>
